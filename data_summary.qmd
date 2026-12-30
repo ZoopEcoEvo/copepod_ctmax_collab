@@ -24,6 +24,7 @@ library(rnaturalearth)
 library(ggrepel)
 library(ggpubr)
 library(viridis)
+library(performance)
 
 ctmax_data = read.csv(file = "Output/Output_data/ctmax_data.csv") %>% 
   drop_na(ctmax) %>% 
@@ -31,8 +32,19 @@ ctmax_data = read.csv(file = "Output/Output_data/ctmax_data.csv") %>%
          species_id = fct_reorder(species_id, ctmax, .fun = mean),
          habitat = fct_relevel(habitat, "littoral", "surface", "metalimnion")) 
 
-genome_size = readxl::read_excel(path = "Raw_data/calanoid_genome_size.xlsx") %>% 
-    janitor::clean_names()
+cal_genomes = readxl::read_excel(path = "Raw_data/calanoid_genome_size.xlsx") %>% 
+    janitor::clean_names() |> 
+  select(species, "genome_size_pg" = genome_size) |> 
+  mutate(order = "calanoid")
+
+cyc_genomes = readxl::read_excel(path = "Raw_data/cyclopoid_genome_size.xlsx") %>% 
+    janitor::clean_names() |> 
+  mutate(species = paste(genus, species)) |> 
+  filter(body_part == "legs") |> 
+  select(species, "genome_size_pg" = pg) |> 
+  mutate(order = "cyclopoid")
+
+genome_size = bind_rows(cal_genomes, cyc_genomes)
 
 theme_matt = function(base_size = 18,
                       dark_text = "grey20"){
@@ -170,7 +182,7 @@ ggplot(aes(x = genus, y = ctmax, fill = genus)) +
        y = "CTmax (°C)") + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 300, hjust = 0, vjust = 0.5))
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1))
 ```
 
 Several genera were represented by multiple species. CTmax data for individual species is shown below. The fill-color of the box plots indicates the genus.
@@ -189,7 +201,7 @@ ggplot(aes(x = species_id, y = ctmax, fill = species_id)) +
   scale_fill_manual(values = species_cols) + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5,
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
                                    lineheight = 0.8))
 ```
 
@@ -197,11 +209,11 @@ ggplot(aes(x = species_id, y = ctmax, fill = species_id)) +
 
 Genome size was measured for a number of the preserved individuals. These values are shown here for the calanoid copepods in our collections, with points representing replicate measurements.
 
-```{r}
+```{r fig.width=11, fig.height=9}
 
 genome_size %>% 
-  mutate(species = fct_reorder(species, genome_size, .fun = mean, .desc = T)) %>% 
-  ggplot(aes(x = species, y = genome_size, fill = species)) + 
+mutate(species = fct_reorder(species, genome_size_pg, .fun = mean, .desc = T)) %>% 
+  ggplot(aes(x = species, y = genome_size_pg, fill = species)) + 
   geom_boxplot(outlier.colour = NA) + 
   geom_point(position = position_jitter(width = 0.1, height = 0),
              alpha = 0.5, 
@@ -212,7 +224,7 @@ genome_size %>%
   scale_fill_manual(values = species_cols) + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5,
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
                                    lineheight = 0.8))
 
 ```
@@ -221,7 +233,7 @@ genome_size %>%
 
 Latitudinal ranges were compiled from the literature. These ranges (currently only for cyclopoids) are shown below. Lower latitudinal limits varied substantially across species, but many species shared an upper latitudinal limit at \~70°N.
 
-```{r fig.width=10, fig.height=6}
+```{r fig.width=20, fig.height=6}
 
 biogeo_data = ctmax_data %>% 
   drop_na(low_lat)
@@ -239,7 +251,7 @@ biogeo_data %>%
   scale_colour_manual(values = species_cols) + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5,
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
                                    lineheight = 0.8))
 
 
@@ -247,65 +259,35 @@ biogeo_data %>%
 
 CTmax tended to decrease with both lower and upper latitudinal limits, but this decrease was largest for the upper latitudinal limit. There was no relationship between CTmax and latitudinal or elevational ranges. (Note: once we have range size data for the calanoids as well, we'll use the estimated marginal mean CTmax instead of the raw values.)
 
-```{r fig.width=10, fig.height=9}
+```{r fig.width=11, fig.height=9}
 low_lat_plot = ggplot(biogeo_data, aes(x = low_lat, y = ctmax)) + 
-  geom_point() +
-  geom_smooth(method = "lm") + 
+  geom_point(aes(colour = order)) +
+  geom_smooth(method = "lm", colour = "black") + 
   labs(x = "Low Lat. Limit",
        y = "CTmax (°C)") + 
   theme_matt_facets()
 
 high_lat_plot = ggplot(biogeo_data, aes(x = high_lat, y = ctmax)) + 
-  geom_point() +
-  geom_smooth(method = "lm") + 
+  geom_point(aes(colour = order)) +
+  geom_smooth(method = "lm", colour = "black") + 
    labs(x = "Upper Lat. Limit",
        y = "CTmax (°C)") + 
   theme_matt_facets()
 
 lat_range_plot = ggplot(biogeo_data, aes(x = lat_range, y = ctmax)) + 
-  geom_point() +
+  geom_point(aes(colour = order)) +
    labs(x = "Latitudinal Range",
        y = "CTmax (°C)") + 
   theme_matt_facets()
 
 elev_range_plot = ggplot(biogeo_data, aes(x = elev_range, y = ctmax)) + 
-  geom_point() +
+  geom_point(aes(colour = order)) +
    labs(x = "Elevational Range",
        y = "CTmax (°C)") + 
   theme_matt_facets()
 
 
-ggarrange(low_lat_plot, high_lat_plot, lat_range_plot, elev_range_plot)
-
-```
-
-One interesting pattern is that for almost all species, the low latitude range edge is observed at higher elevations than the upper latitude range edge (only two species break this pattern; *Acanthocyclops einslei* and *Ectocyclops phaleratus*). These two species have the second and third highest lower latitudinal ranges, respectively. The species with the highest lower latitudinal limit (*Cyclops scutifer*) exhibits only a small decrease in elevation between lower and upper latitudinal limits. If species are tracking climatic isotherms (regions of constant temperature), we'd expect species' elevational ranges to decrease with increasing latitude. Interestingly, these three species do not have consistently low CTmax values, but instead span almost the entire range of values we observed.
-
-```{r fig.width=10, fig.height=6}
-
-elev_change_data = biogeo_data %>% 
-  select(species_id, high_lat_elevation, low_lat_elevation) %>% 
-  distinct() %>% 
-  pivot_longer(cols = c(high_lat_elevation, low_lat_elevation),
-               names_to = "range_lim", 
-               values_to = "elevation") %>% 
-  mutate(range_lim = str_remove_all(range_lim, "_elevation"), 
-         range_lim = fct_relevel(range_lim, "low_lat", "high_lat"))
-
-
-ggplot(elev_change_data, aes(x = range_lim, y = elevation, group = species_id, colour = species_id, label = species_id)) + 
-  geom_line(linewidth = 2) + 
-    geom_point(size = 3.5) + 
-  geom_label_repel(data = filter(elev_change_data, range_lim == "low_lat"),
-                   direction = "y",
-                   point.padding = 1,
-                   hjust = 1, 
-                   nudge_x = -0.5) + 
-  scale_colour_manual(values = species_cols) + 
-  labs(x = "Range Edge", 
-       y = "Elevation (m)") + 
-  theme_matt() + 
-  theme(legend.position = "none")
+ggarrange(low_lat_plot, high_lat_plot, lat_range_plot, elev_range_plot, common.legend = T, legend = "right")
 
 ```
 
@@ -324,7 +306,7 @@ ggplot(aes(x = habitat, y = ctmax)) +
   labs(x = "Habitat", 
        y = "CTmax (°C)") + 
   theme_matt_facets() + 
-  theme(axis.text.x = element_text(angle = 300, hjust = 0, vjust = 0.5))
+  theme(axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1))
 ```
 
 These differences in thermal limits may be attributed to multiple factors, including variation in species composition and acclimation to the different environments. Shown below are CTmax values from the different habitats, grouped by species, allowing us to examine the effect of habitat / environmental temperature while controlling for for other factors. The increased thermal limits in the littoral community observed in the plot above appear to be due to changes in community composition (genera/species in the littoral have higher CTmax values than those in the surface waters). By contrast, variation between littoral/surface and metalimnion habitats may reflect acclimation to cooler temperatures - individuals from the metalimnion were collected from water around 10°C cooler than the surface waters. This is especially clear for Eurytemora lacustris, and the two Diaptomus species
@@ -355,7 +337,7 @@ ggplot(aes(x = habitat, y = mean_ctmax, colour = species_id, group = genus)) +
        y = "CTmax (°C)") + 
   theme_matt_facets() + 
   theme(legend.position = "right") + 
-  theme(axis.text.x = element_text(angle = 300, hjust = 0, vjust = 0.5),
+  theme(axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1),
         legend.position = "none")
 
 ```
@@ -387,7 +369,7 @@ car::Anova(ctmax.model) %>% knitr::kable()
 
 Using this model, we can extract the marginal mean CTmax for each species (i.e. what is the expected CTmax, controlling for other factors like collection temperature). Here we show the expected CTmax for each species at a collection temperature of 20°C. These estimates might be useful as we start to consider how biogeography might affect species' thermal limits.
 
-```{r}
+```{r fig.width=20, fig.height=9}
 
 species_effects = emmeans::emmeans(ctmax.model, specs = "species_id", at = list(collection_temp = 20)) %>% data.frame() %>% 
   mutate(species_id = fct_reorder(species_id, emmean, .fun = mean))
@@ -395,20 +377,22 @@ species_effects = emmeans::emmeans(ctmax.model, specs = "species_id", at = list(
 
 ggplot(species_effects, aes(x = species_id, y = emmean, colour = species_id)) + 
   geom_errorbar(aes(ymin = emmean - SE, ymax = emmean + SE),
-                width = 0.4) + 
-  geom_point(size = 3) + 
+                width = 0.4, size = 2) + 
+  geom_point(size = 5) + 
   labs(x = "Genus", 
        y = "CTmax (°C)") + 
   scale_colour_manual(values = species_cols) + 
+  scale_x_discrete(labels = scales::label_wrap(10)) +
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 300, hjust = 0, vjust = 0.5))
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
+                                   lineheight = 0.8))
 
 ```
 
 To highlight variation within each genus, the estimated CTmax values are shown again below arranged by genus. In this configuration, inter-specific variation within several of the genera is more obvious. Eurytemora, Eudiaptomus, Eucyclops, and Thermocyclops for example, all contain several species with divergent thermal limits.
 
-```{r}
+```{r fig.width=8, fig.height=8}
 
 species_effects %>% ungroup() %>%  
   mutate("genus" = str_split_fixed(species_id, pattern = " ", n = 2)[,1],
@@ -423,7 +407,8 @@ species_effects %>% ungroup() %>%
   scale_colour_manual(values = species_cols) + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 300, hjust = 0, vjust = 0.5))
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
+                                   lineheight = 0.8))
 
 ```
 
@@ -448,7 +433,7 @@ ggplot(aes(x = species_id, y = body_length_um, fill = species_id)) +
   scale_fill_manual(values = species_cols) + 
   theme_matt() + 
   theme(legend.position = "none", 
-        axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5,
+        axis.text.x = element_text(angle = 40, hjust = 1, vjust = 1,
                                    lineheight = 0.8))
 ```
 
